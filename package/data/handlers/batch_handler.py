@@ -16,6 +16,19 @@ class BatchHandler:
         self.DAC = DataController(config=config)
         self.AUC = AuthController(config=config)
 
+    def describe(self, payload=None):
+        return {
+            "success": True,
+            "action": "describe",
+            "output": {
+                "described": True,
+                "handler": "batch_handler",
+                "roles": ["editor", "admin"],
+                "title": "Batch handler",
+                "description": "Create, update, or delete documents in one collection.",
+            },
+        }
+
     def run(self, payload):
         payload = payload or {}
         portfolio = str(payload.get("portfolio") or "").strip()

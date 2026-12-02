@@ -407,6 +407,19 @@ class DataOnboardings:
     def ensure_blueprints(self):
         return ensure_extension_blueprints(self.config, module_file=__file__)
 
+    def describe(self, payload=None):
+        return {
+            "success": True,
+            "action": "describe",
+            "output": {
+                "described": True,
+                "handler": "data_onboardings",
+                "roles": ["admin"],
+                "title": "Data onboardings",
+                "description": "Install Data into a portfolio and assign the first team.",
+            },
+        }
+
     def run(self,payload):
         
         results = []

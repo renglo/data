@@ -24,6 +24,19 @@ class InitializeExtension:
         self.BPC = BlueprintController(config=config)
         self.logger = get_logger()
 
+    def describe(self, payload=None):
+        return {
+            "success": True,
+            "action": "describe",
+            "output": {
+                "described": True,
+                "handler": "initialize_extension",
+                "roles": ["admin"],
+                "title": "Initialize extension",
+                "description": "Per-org setup when a team is assigned to Data.",
+            },
+        }
+
     def run(self, payload):
         payload = payload or {}
         org = str(payload.get("org") or "").strip()
