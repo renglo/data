@@ -1,8 +1,8 @@
 {
   "name": "@renglo/data",
-  "version": "0.0.14",
+  "version": "0.0.15-rc.1",
   "renglo": {
-    "platform": "0.1.15"
+    "platform": "0.1.18"
   },
   "license": "MIT",
   "type": "module",
