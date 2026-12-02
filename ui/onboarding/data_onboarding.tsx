@@ -1,9 +1,10 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Download, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import ExtensionIcon from "@/components/console/extension-icon";
 import { Card, CardContent } from "@/components/ui/card";
 import DialogPost from "@/components/console/dialog-post";
+import { administeredPortfolios } from "@/lib/portfolio-role";
 
 interface BlueprintField {
   name: string;
@@ -61,16 +62,19 @@ const DATA_ONBOARDING_BLUEPRINT: Blueprint = {
 };
 
 export default function DataOnboarding({ tree }: OnboardingProps) {
-  const onboardingBlueprint = useMemo(() => {
-    if (!tree?.portfolios) {
-      return DATA_ONBOARDING_BLUEPRINT;
-    }
+  const [installable, setInstallable] = useState<Record<string, string> | null>(null);
 
-    const portfolioDict: Record<string, string> = {};
-    Object.entries(tree.portfolios).forEach(([portfolioId, portfolio]) => {
-      portfolioDict[portfolioId] = portfolio.name;
+  useEffect(() => {
+    let cancelled = false;
+    administeredPortfolios(tree?.portfolios || {}).then((next) => {
+      if (!cancelled) setInstallable(next);
     });
+    return () => {
+      cancelled = true;
+    };
+  }, [tree]);
 
+  const onboardingBlueprint = useMemo(() => {
     return {
       ...DATA_ONBOARDING_BLUEPRINT,
       fields: DATA_ONBOARDING_BLUEPRINT.fields!.map((field) => {
@@ -78,7 +82,7 @@ export default function DataOnboarding({ tree }: OnboardingProps) {
           return {
             ...field,
             layer: "0",
-            options: portfolioDict,
+            options: installable || {},
             widget: "select",
             required: true,
           };
@@ -86,7 +90,7 @@ export default function DataOnboarding({ tree }: OnboardingProps) {
         return field;
       }),
     };
-  }, [tree]);
+  }, [installable]);
 
   const refreshAction = () => {};
   const portfolioField = onboardingBlueprint.fields?.find(
@@ -150,7 +154,13 @@ export default function DataOnboarding({ tree }: OnboardingProps) {
               successDescription="Extension activated successfully!"
             />
           ) : (
-            <div className="text-xs font-medium text-red-500">Create a portfolio first</div>
+            <div className="text-xs text-muted-foreground">
+              {installable === null
+                ? "Checking access"
+                : Object.keys(tree?.portfolios || {}).length > 0
+                  ? "The owner and maintainers can install extensions."
+                  : "Create a portfolio first"}
+            </div>
           )}
         </div>
       </CardContent>
