@@ -198,24 +198,24 @@ class DataOnboardings:
             }
 
         response = self.AUC.create_entity('extension',**kwargs)
-        self.bridge['tool_id'] = response['document']['_id']
-
-        if not response['success']:
-            return{
-                'success':False,
-                'action':action,
-                'message':'Could not install tool',
-                'input':kwargs,
-                'output':response
-                }
-        else:
-            return{
-                'success':True,
-                'action':action,
-                'message':'Tool installed',
-                'input':kwargs,
-                'output':response
-                }
+        document = response.get('document') if isinstance(response, dict) else None
+        tool_id = document.get('_id') if isinstance(document, dict) else None
+        if not isinstance(response, dict) or not response.get('success') or not tool_id:
+            return {
+                'success': False,
+                'action': action,
+                'message': response.get('message') or 'Could not install tool',
+                'input': kwargs,
+                'output': response,
+            }
+        self.bridge['tool_id'] = tool_id
+        return {
+            'success': True,
+            'action': action,
+            'message': 'Tool installed',
+            'input': kwargs,
+            'output': response,
+        }
             
     
 
