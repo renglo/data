@@ -27,7 +27,7 @@ class Secrets:
                 "handler": HANDLER,
                 "roles": ["admin"],
                 "title": "Secrets",
-                "description": "Store, read, or delete an environment secret by name.",
+                "description": "Store, read, or delete a secret for this organization by name.",
             },
         }
 
@@ -42,12 +42,18 @@ class Secrets:
         payload = payload or {}
         op = str(payload.get("op") or "").strip().lower()
         name = str(payload.get("name") or "").strip()
+        portfolio = str(payload.get("portfolio") or "").strip()
+        org = str(payload.get("org") or "").strip()
         if op not in ("put", "get", "delete"):
             return self._fail("op must be put, get, or delete")
         if not name:
             return self._fail("name is required")
+        if not portfolio or not org:
+            return self._fail("portfolio and org are required")
         try:
-            logical, cloud_name = scoped_name(self.config, name, cloud=self._cloud())
+            logical, cloud_name = scoped_name(
+                self.config, portfolio, org, name, cloud=self._cloud()
+            )
         except ValueError as exc:
             return self._fail(str(exc))
 
@@ -56,14 +62,14 @@ class Secrets:
                 value = payload.get("value")
                 if not isinstance(value, str):
                     return self._fail("value must be a string")
-                stored = self.model.put(name, value)
+                stored = self.model.put(portfolio, org, name, value)
                 return {
                     "success": True,
                     "action": HANDLER,
                     "output": {"op": "put", "name": stored, "cloud_name": cloud_name},
                 }
             if op == "get":
-                value = self.model.get(name)
+                value = self.model.get(portfolio, org, name)
                 return {
                     "success": True,
                     "action": HANDLER,
@@ -74,7 +80,7 @@ class Secrets:
                         "value": value,
                     },
                 }
-            self.model.delete(name)
+            self.model.delete(portfolio, org, name)
             return {
                 "success": True,
                 "action": HANDLER,

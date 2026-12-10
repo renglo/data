@@ -112,7 +112,7 @@ export default function SecretsPage({ portfolio, org }: SecretsPageProps) {
         <CardHeader>
           <CardTitle>Secrets</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Secrets belong to this environment, not to this organization. The stored name is the environment id plus the logical name below.
+            Secrets belong to this organization. The stored name is the environment, this portfolio, this organization, and the name below.
           </p>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
