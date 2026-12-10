@@ -1,5 +1,6 @@
 {
   "handlers": {
+    "ping": "data.handlers.ping.Ping",
     "data_onboardings": "data.handlers.data_onboardings.DataOnboardings",
     "initialize_extension": "data.handlers.initialize_extension.InitializeExtension"
   }

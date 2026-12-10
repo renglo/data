@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CalendarDays, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react"
+import { CalendarDays, RotateCcw } from "lucide-react"
 
 interface TimeSeriesExplorerProps {
   portfolio: string
   org: string
 }
 
-type ResolutionLabel = "Daily" | "Monthly" | "Yearly"
 type Resolution = "day" | "month" | "year"
+type Grain = "all" | "day" | "week" | "month" | "year"
 
 type ReadingPoint = {
   x: number
@@ -17,6 +17,8 @@ type ReadingPoint = {
 
 type PlottedSeries = {
   name: string
+  keyName: string
+  dimensions: string
   color: string
   points: ReadingPoint[]
   count: number
@@ -25,10 +27,25 @@ type PlottedSeries = {
   max: number | null
 }
 
-const RESOLUTION_MAP: Record<ResolutionLabel, Resolution> = {
-  Daily: "day",
-  Monthly: "month",
-  Yearly: "year",
+type TimeBound = {
+  text: string
+  start: string
+  end: string
+}
+
+const GRAINS: { id: Grain; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "day", label: "Daily" },
+  { id: "week", label: "Weekly" },
+  { id: "month", label: "Monthly" },
+  { id: "year", label: "Yearly" },
+]
+
+const GRAIN_LABEL: Record<string, string> = {
+  day: "Daily",
+  week: "Weekly",
+  month: "Monthly",
+  year: "Yearly",
 }
 
 const COLORS = ["#ef6351", "#2f80ed", "#5b8c5a", "#7c6cf0"]
@@ -50,17 +67,14 @@ const explorerCss = `
 .ts-explorer .panel-header, .ts-explorer .section-toolbar, .ts-explorer .chart-heading { justify-content: space-between; align-items: flex-start; }
 .ts-explorer .chart-heading { align-items: center; }
 .ts-explorer .panel-header h3, .ts-explorer .section-toolbar h3 { margin: 0 0 5px; font-size: 14px; letter-spacing: -.01em; font-weight: 700; }
-.ts-explorer .builder-fields, .ts-explorer .put-fields { display: grid; grid-template-columns: 1.5fr 1fr 1fr auto; gap: 14px; margin: 22px 0 8px; align-items: end; }
+.ts-explorer .builder-fields, .ts-explorer .put-fields { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 14px; margin: 22px 0 8px; align-items: end; }
 .ts-explorer .put-fields { grid-template-columns: minmax(0, 1fr) auto; margin-top: 18px; margin-bottom: 0; }
 .ts-explorer .timestamp-row { display: flex; align-items: flex-end; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
 .ts-explorer .timestamp-row > label { flex: 1 1 280px; display: flex; flex-direction: column; gap: 8px; color: #7f8997; font-size: 11px; font-weight: 700; }
 .ts-explorer .timestamp-row > label.millis-field { flex: 0 0 120px; }
 .ts-explorer .millis-field input { text-align: right; }
 .ts-explorer .calendar-button { border: 0; background: transparent; color: #9aa3af; display: grid; place-items: center; padding: 0; }
-.ts-explorer .builder-fields label, .ts-explorer .put-fields label, .ts-explorer .window-nav label { display: flex; flex-direction: column; gap: 8px; color: #7f8997; font-size: 11px; font-weight: 700; }
-.ts-explorer .window-nav { display: flex; align-items: flex-end; gap: 10px; margin: 4px 0 8px; }
-.ts-explorer .window-nav label { flex: 0 1 220px; }
-.ts-explorer .window-nav .secondary-button { min-height: 37px; padding: 0 10px; }
+.ts-explorer .builder-fields label, .ts-explorer .put-fields label { display: flex; flex-direction: column; gap: 8px; color: #7f8997; font-size: 11px; font-weight: 700; }
 .ts-explorer .input-wrap { display: flex; align-items: center; gap: 9px; background: #fff; border: 1px solid #e3e7ed; border-radius: 7px; color: #9aa3af; padding: 10px 11px; min-height: 37px; }
 .ts-explorer .input-wrap input { border: 0; outline: 0; background: transparent; width: 100%; color: #1d2633; font-size: 12px; }
 .ts-explorer .input-wrap:focus-within { border-color: #9fb3cf; box-shadow: 0 0 0 3px #edf3fb; }
@@ -77,7 +91,7 @@ const explorerCss = `
 .ts-explorer .coordinate-block b { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 4px; background: #fff; color: #6b86a6; font-size: 10px; }
 .ts-explorer .builder-footer { gap: 20px; flex-wrap: wrap; }
 .ts-explorer .builder-footer > div:first-child { display: flex; gap: 10px; align-items: center; }
-.ts-explorer .segmented { display: flex; border: 1px solid #e3e7ed; border-radius: 6px; padding: 2px; background: #f8f9fb; }
+.ts-explorer .segmented { display: flex; flex-wrap: wrap; border: 1px solid #e3e7ed; border-radius: 6px; padding: 2px; background: #f8f9fb; }
 .ts-explorer .segmented button { background: transparent; border: 0; padding: 5px 10px; border-radius: 4px; color: #7b8594; font-size: 11px; }
 .ts-explorer .segmented button.active { background: #fff; color: #273241; box-shadow: 0 1px 3px #dfe3e8; font-weight: 700; }
 .ts-explorer .range-result { gap: 7px; color: #5c6877; font-size: 11px; margin-left: auto; }
@@ -109,6 +123,7 @@ const explorerCss = `
 .ts-explorer .empty-chart { min-height: 180px; display: grid; place-items: center; color: #8a94a2; font-size: 12px; }
 .ts-explorer .notice { margin: 12px 0 0; color: #8a4b3c; background: #fff4f1; border: 1px solid #f3d2cb; border-radius: 7px; padding: 8px 10px; font-size: 12px; }
 .ts-explorer .notice.ok { color: #3f6b3e; background: #f3faf2; border-color: #d5ead3; }
+.ts-explorer .notice.hint { color: #3e5b7b; background: #f4f7fb; border-color: #d5e2f3; }
 .ts-explorer .readings { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 12px; }
 .ts-explorer .readings th { text-align: left; color: #7f8997; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; padding: 6px 8px; border-bottom: 1px solid #e3e7ed; }
 .ts-explorer .readings td { padding: 7px 8px; border-bottom: 1px solid #f0f2f5; color: #1d2633; }
@@ -168,39 +183,78 @@ function chosenInstant(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-function parseUtcDay(value: string): Date {
-  const [year, month, day] = value.split("-").map(Number)
-  return new Date(Date.UTC(year, (month || 1) - 1, day || 1))
+function lastUtcDay(year: number, month: number): string {
+  const date = new Date(Date.UTC(year, month, 0))
+  return `${year}-${pad(month)}-${pad(date.getUTCDate())}`
 }
 
-function formatUtcDay(date: Date): string {
-  return date.toISOString().slice(0, 10)
+function parseBound(value: string): TimeBound | null {
+  const text = value.trim()
+  if (/^\d{4}$/.test(text)) return { text, start: `${text}-01-01`, end: `${text}-12-31` }
+  const month = text.match(/^(\d{4})-(\d{2})$/)
+  if (month) {
+    const year = Number(month[1])
+    const monthNumber = Number(month[2])
+    if (monthNumber < 1 || monthNumber > 12) return null
+    return { text, start: `${text}-01`, end: lastUtcDay(year, monthNumber) }
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return { text, start: text, end: text }
+  return null
 }
 
-function addUtcDays(value: string, days: number): string {
-  const date = parseUtcDay(value)
-  date.setUTCDate(date.getUTCDate() + days)
-  return formatUtcDay(date)
+function overlaps(period: string, window: { start: string; end: string }): boolean {
+  const span = parseBound(period)
+  if (!span) return period >= window.start.slice(0, period.length) && period <= window.end
+  return span.start <= window.end && span.end >= window.start
 }
 
-function windowLengthDays(start: string, end: string): number {
-  const span = parseUtcDay(end).getTime() - parseUtcDay(start).getTime()
-  return Math.max(1, Math.round(span / 86400000) + 1)
+function grainOf(document: Record<string, unknown>): string {
+  return typeof document.resolution === "string" ? document.resolution : ""
 }
 
-function shiftWindow(start: string, end: string, direction: -1 | 1): { start: string; end: string } {
-  const days = windowLengthDays(start, end) * direction
-  return { start: addUtcDays(start, days), end: addUtcDays(end, days) }
+function hintFor(hidden: string[]): string {
+  const order = ["day", "week", "month", "year"]
+  const labels = [
+    ...order.filter((item) => hidden.includes(item)).map((item) => GRAIN_LABEL[item]),
+    ...hidden.filter((item) => !order.includes(item)),
+  ]
+  if (!labels.length) return ""
+  if (labels.length === 1) return `${labels[0]} documents also match this time span.`
+  return `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]} documents also match this time span.`
 }
 
-function windowEndingOn(day: string, lengthDays: number): { start: string; end: string } {
-  return { start: addUtcDays(day, -(Math.max(1, lengthDays) - 1)), end: day }
+function documentDimensions(document: Record<string, unknown>): string[] {
+  return Array.isArray(document.dimensions) ? document.dimensions.map(String) : []
 }
 
-function periodFromDate(value: string, resolution: Resolution): string {
-  if (resolution === "year") return value.slice(0, 4)
-  if (resolution === "month") return value.slice(0, 7)
-  return value.slice(0, 10)
+function matchesCoordinates(document: Record<string, unknown>, coordinates: string[]): boolean {
+  if (!coordinates.length) return true
+  const dimensions = documentDimensions(document)
+  return coordinates.every((value, index) => dimensions[index] === value)
+}
+
+function branchesFrom(key: string, documents: Record<string, unknown>[], colorStart: number): PlottedSeries[] {
+  const groups = new Map<string, Record<string, unknown>[]>()
+  for (const document of documents) {
+    const label = documentDimensions(document).join(" / ")
+    const grain = GRAIN_LABEL[grainOf(document)] || grainOf(document) || "Reading"
+    const list = groups.get(`${grain}\n${label}`) || []
+    list.push(document)
+    groups.set(`${grain}\n${label}`, list)
+  }
+  return [...groups.entries()].map(([group, docs], index) => {
+    const [grain, label] = group.split("\n")
+    const points = docs.flatMap((document) => pointsFromDocument(document))
+    points.sort((left, right) => left.x - right.x)
+    return {
+      name: label ? `${key} · ${grain} · ${label}` : `${key} · ${grain}`,
+      keyName: key,
+      dimensions: label || "—",
+      color: COLORS[(colorStart + index) % COLORS.length],
+      points,
+      ...summarize(points, docs),
+    }
+  })
 }
 
 function toPoint(raw: unknown, value: unknown): ReadingPoint | null {
@@ -354,12 +408,12 @@ function Chart({ series, resolution }: { series: PlottedSeries[]; resolution: Re
 }
 
 export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplorerProps) {
-  const [resolutionLabel, setResolutionLabel] = useState<ResolutionLabel>("Daily")
+  const [grain, setGrain] = useState<Grain>("all")
   const [compare, setCompare] = useState(false)
   const [keyName, setKeyName] = useState("checkout.completed")
   const [compareKeys, setCompareKeys] = useState("")
-  const [start, setStart] = useState(() => `${utcDate().slice(0, 8)}01`)
-  const [end, setEnd] = useState(() => utcDate())
+  const [from, setFrom] = useState(() => utcDate().slice(0, 4))
+  const [to, setTo] = useState("")
   const [coordinateInput, setCoordinateInput] = useState("")
   const [valueInput, setValueInput] = useState("")
   const [useCurrentTime, setUseCurrentTime] = useState(true)
@@ -367,7 +421,7 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
   const [millisDraft, setMillisDraft] = useState<string | null>(null)
   const [browserNow, setBrowserNow] = useState(() => new Date())
   const timeInput = useRef<HTMLInputElement>(null)
-  const [series, setSeries] = useState<PlottedSeries[]>([])
+  const [loaded, setLoaded] = useState<{ key: string; document: Record<string, unknown> }[]>([])
   const [queryError, setQueryError] = useState("")
   const [recordError, setRecordError] = useState("")
   const [status, setStatus] = useState("")
@@ -375,8 +429,29 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
   const [recording, setRecording] = useState(false)
   const [queriedAt, setQueriedAt] = useState("")
 
-  const resolution = RESOLUTION_MAP[resolutionLabel]
   const coordinates = useMemo(() => splitList(coordinateInput), [coordinateInput])
+  const view = useMemo(() => {
+    const hidden = new Set<string>()
+    const byKey = new Map<string, Record<string, unknown>[]>()
+    for (const item of loaded) {
+      const resolution = grainOf(item.document)
+      if (grain !== "all" && resolution !== grain) {
+        if (resolution) hidden.add(resolution)
+        continue
+      }
+      const list = byKey.get(item.key) || []
+      list.push(item.document)
+      byKey.set(item.key, list)
+    }
+    const plotted: PlottedSeries[] = []
+    for (const [key, documents] of byKey) {
+      const branches = branchesFrom(key, documents, plotted.length)
+      plotted.push(...branches)
+    }
+    return { plotted, hidden: [...hidden] }
+  }, [loaded, grain])
+  const series = view.plotted
+  const otherHint = hintFor(view.hidden)
 
   useEffect(() => {
     const timer = window.setInterval(() => setBrowserNow(new Date()), 50)
@@ -384,53 +459,38 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
   }, [])
   const pointCount = series.reduce((total, item) => total + item.points.length, 0)
 
-  const loadSeries = async (range?: { start: string; end: string }) => {
-    const startDate = range?.start || start
-    const endDate = range?.end || end
+  const loadSeries = async (override?: { from: string; to: string }) => {
     const names = [keyName.trim(), ...(compare ? splitList(compareKeys) : [])].filter(Boolean)
     const unique = names.filter((name, index) => names.indexOf(name) === index)
     if (!unique.length) throw new Error("Timeseries key is required")
     if (unique.some((name) => name.includes("/") || name.includes("#"))) {
       throw new Error("A timeseries key cannot contain / or #")
     }
-    if (!startDate || !endDate || startDate > endDate) throw new Error("Choose a start date on or before the end date")
+    const fromText = (override?.from ?? from).trim()
+    const toText = (override?.to ?? to).trim() || fromText
+    const fromBound = parseBound(fromText)
+    const toBound = parseBound(toText)
+    if (!fromBound || !toBound) throw new Error("Use a year, month, or day, such as 2026 or 2026-11-09")
+    if (fromBound.start > toBound.end) throw new Error("The start is after the end")
     const params = new URLSearchParams({
-      start: periodFromDate(startDate, resolution),
-      end: periodFromDate(endDate, resolution),
-      resolution,
+      start: fromBound.text.slice(0, 4),
+      end: toBound.text,
     })
-    coordinates.forEach((dimension) => params.append("dimensions", dimension))
-    const plotted = await Promise.all(unique.map(async (name, index) => {
+    const window = { start: fromBound.start, end: toBound.end }
+    const found: { key: string; document: Record<string, unknown> }[] = []
+    for (const name of unique) {
       const data = await apiJson(`${seriesPath(portfolio, org, name)}?${params.toString()}`)
       const output = (data.output || {}) as Record<string, unknown>
       const documents = Array.isArray(output.series) ? output.series as Record<string, unknown>[] : []
-      const points = documents.flatMap((document) => pointsFromDocument(document))
-      points.sort((left, right) => left.x - right.x)
-      return {
-        name,
-        color: COLORS[index % COLORS.length],
-        points,
-        ...summarize(points, documents),
+      for (const document of documents) {
+        const period = typeof document.period === "string" ? document.period : ""
+        if (overlaps(period, window) && matchesCoordinates(document, coordinates)) {
+          found.push({ key: name, document })
+        }
       }
-    }))
-    setSeries(plotted)
-    setQueriedAt("Updated just now")
-  }
-
-  const applyWindow = async (range: { start: string; end: string }) => {
-    setStart(range.start)
-    setEnd(range.end)
-    if (!queriedAt) return
-    setLoading(true)
-    setQueryError("")
-    try {
-      await loadSeries(range)
-    } catch (exc) {
-      setSeries([])
-      setQueryError(exc instanceof Error ? exc.message : "query failed")
-    } finally {
-      setLoading(false)
     }
+    setLoaded(found)
+    setQueriedAt("Updated just now")
   }
 
   const runQuery = async () => {
@@ -439,7 +499,7 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
     try {
       await loadSeries()
     } catch (exc) {
-      setSeries([])
+      setLoaded([])
       setQueryError(exc instanceof Error ? exc.message : "query failed")
     } finally {
       setLoading(false)
@@ -473,7 +533,7 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
       const body: Record<string, unknown> = {
         value,
         dimensions: coordinates,
-        resolution,
+        resolution: "day",
         timestamp: recordedAt.getTime() / 1000,
       }
       await apiJson(seriesPath(portfolio, org, name), {
@@ -483,12 +543,16 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
       setStatus(`Recorded ${value} on ${name} at ${formatInstant(recordedAt)}`)
       setValueInput("")
       const recordedDay = utcDate(recordedAt)
-      const nextStart = recordedDay < start ? recordedDay : start
-      const nextEnd = recordedDay > end ? recordedDay : end
-      if (nextStart !== start) setStart(nextStart)
-      if (nextEnd !== end) setEnd(nextEnd)
+      const fromBound = parseBound(from.trim())
+      const toBound = parseBound(to.trim() || from.trim())
+      let nextFrom = from
+      let nextTo = to
+      if (fromBound && toBound && recordedDay < fromBound.start) nextFrom = recordedDay
+      if (fromBound && toBound && recordedDay > toBound.end) nextTo = recordedDay
+      if (nextFrom !== from) setFrom(nextFrom)
+      if (nextTo !== to) setTo(nextTo)
       try {
-        await loadSeries({ start: nextStart, end: nextEnd })
+        await loadSeries({ from: nextFrom, to: nextTo })
         setQueryError("")
       } catch (exc) {
         setQueryError(exc instanceof Error ? exc.message : "query failed")
@@ -512,7 +576,7 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
   })
 
   const reset = () => {
-    setSeries([])
+    setLoaded([])
     setQueryError("")
     setRecordError("")
     setStatus("")
@@ -520,7 +584,11 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
     setQueriedAt("")
   }
 
-  const tableRows = series.flatMap((item) => item.points.map((point) => ({ key: item.name, ...point })))
+  const tableRows = series.flatMap((item) => item.points.map((point) => ({
+    key: item.keyName,
+    dimensions: item.dimensions,
+    ...point,
+  })))
   const combined = series.reduce((total, item) => {
     total.count += item.count
     total.sum += item.sum
@@ -537,75 +605,40 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
         <div className="page-intro">
           <p className="eyebrow">TimeSeries explorer</p>
           <h2>Timeseries overview</h2>
-          <p className="subheading">Choose a reading, date range, and resolution to retrieve it, or record a new reading on the same key.</p>
+          <p className="subheading">Search one key across a time span. Resolution only filters the documents that match.</p>
         </div>
 
         <section className="panel query-builder">
           <div className="panel-header">
             <div>
               <h3>Timeseries parameters</h3>
-              <p>Enter the key and date range for the reading you want to retrieve.</p>
+              <p>From and to accept a year, month, or day. Leave to empty to search a single value. The portfolio, org, and key select the series.</p>
             </div>
           </div>
           <div className="builder-fields">
             <label>Timeseries key
               <div className="input-wrap">
-                <input value={keyName} onChange={(event) => setKeyName(event.target.value)} placeholder="e.g. checkout.completed" />
+                <input value={keyName} onChange={(event) => setKeyName(event.target.value)} placeholder="e.g. llm.cost_usd" />
               </div>
             </label>
-            <label>Start date
+            <label>From
               <div className="input-wrap">
                 <CalendarDays size={16} />
-                <input type="date" value={start} onChange={(event) => setStart(event.target.value)} />
+                <input aria-label="From" value={from} onChange={(event) => setFrom(event.target.value)} placeholder="2026" />
               </div>
             </label>
-            <label>End date
+            <label>To
               <div className="input-wrap">
                 <CalendarDays size={16} />
-                <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
+                <input aria-label="To" value={to} onChange={(event) => setTo(event.target.value)} placeholder="2026-11-09" />
               </div>
             </label>
-          </div>
-          <div className="window-nav" role="group" aria-label="Date window">
-            <button
-              type="button"
-              className="secondary-button"
-              aria-label="Previous window"
-              onClick={() => void applyWindow(shiftWindow(start, end, -1))}
-              disabled={loading || !start || !end}
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <label>Jump to day
-              <div className="input-wrap">
-                <CalendarDays size={16} />
-                <input
-                  type="date"
-                  aria-label="Jump to day"
-                  value={end}
-                  onChange={(event) => {
-                    const day = event.target.value
-                    if (!day) return
-                    void applyWindow(windowEndingOn(day, windowLengthDays(start || day, end || day)))
-                  }}
-                />
-              </div>
-            </label>
-            <button
-              type="button"
-              className="secondary-button"
-              aria-label="Next window"
-              onClick={() => void applyWindow(shiftWindow(start, end, 1))}
-              disabled={loading || !start || !end}
-            >
-              <ChevronRight size={16} />
-            </button>
           </div>
           <div className="coordinates-widget">
             <div className="coordinates-heading">
               <div>
                 <span className="field-label">Coordinates</span>
-                <p>Comma-separated dimensions are applied in order.</p>
+                <p>Optional, in order. Leave empty to include every branch.</p>
               </div>
               <span className="coordinate-count">{coordinates.length} blocks</span>
             </div>
@@ -623,15 +656,15 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
             <div>
               <span className="field-label">Resolution</span>
               <div className="segmented" role="group" aria-label="Resolution">
-                {(Object.keys(RESOLUTION_MAP) as ResolutionLabel[]).map((item) => (
-                  <button type="button" key={item} className={resolutionLabel === item ? "active" : ""} onClick={() => setResolutionLabel(item)}>{item}</button>
+                {GRAINS.map((item) => (
+                  <button type="button" key={item.id} className={grain === item.id ? "active" : ""} onClick={() => setGrain(item.id)}>{item.label}</button>
                 ))}
               </div>
             </div>
             <div className="range-result">
               <span className="status-dot" />
-              {pointCount ? `${pointCount} plotted points` : resolutionLabel}
-              {queriedAt ? <span className="muted">· {queriedAt}</span> : <span className="muted">· Monthly and yearly read rollup documents</span>}
+              {pointCount ? `${pointCount} plotted points` : GRAINS.find((item) => item.id === grain)?.label}
+              {queriedAt ? <span className="muted">· {queriedAt}</span> : <span className="muted">· Filters the documents the time span already matched</span>}
             </div>
             <button type="button" className="run-button" onClick={() => void runQuery()} disabled={loading}>
               {loading ? "Running…" : "Run query"} <span>⌘ ↵</span>
@@ -763,7 +796,7 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
                 {series.length ? <span className="live-pill"><span /> Query result</span> : null}
               </div>
               <p>
-                {resolutionLabel} · {periodFromDate(start, resolution)} – {periodFromDate(end, resolution)}
+                {GRAINS.find((item) => item.id === grain)?.label} · {from.trim() || "—"}{to.trim() ? ` – ${to.trim()}` : ""}
                 {average !== null ? ` · avg ${average.toFixed(2)} · min ${combined.min} · max ${combined.max}` : ""}
               </p>
             </div>
@@ -776,17 +809,19 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
               {series.map((item) => <span key={item.name}><i style={{ backgroundColor: item.color }} />{item.name}</span>)}
             </div>
           ) : null}
-          {pointCount ? <Chart series={series} resolution={resolution} /> : <div className="empty-chart">{queriedAt ? "No readings in this range." : "Run a query to plot readings."}</div>}
+          {otherHint ? <p className="notice hint">{otherHint}</p> : null}
+          {pointCount ? <Chart series={series} resolution={grain === "month" || grain === "year" ? grain : "day"} /> : <div className="empty-chart">{queriedAt ? "No readings at this resolution." : "Run a query to plot readings."}</div>}
           {tableRows.length ? (
             <div className="readings-wrap">
               <table className="readings">
                 <thead>
-                  <tr><th>Key</th><th>Time</th><th>Value</th></tr>
+                  <tr><th>Key</th><th>Coordinates</th><th>Time</th><th>Value</th></tr>
                 </thead>
                 <tbody>
                   {tableRows.map((row, index) => (
-                    <tr key={`${row.key}-${row.x}-${index}`}>
+                    <tr key={`${row.key}-${row.dimensions}-${row.x}-${index}`}>
                       <td>{row.key}</td>
+                      <td>{row.dimensions}</td>
                       <td>{row.label}</td>
                       <td>{row.y}</td>
                     </tr>
@@ -797,7 +832,7 @@ export default function TimeSeriesExplorer({ portfolio, org }: TimeSeriesExplore
           ) : null}
         </section>
         <footer className="footer-note">
-          <span>Showing {resolutionLabel.toLowerCase()} resolution</span>
+          <span>{grain === "all" ? "Showing every resolution" : `Showing ${GRAINS.find((item) => item.id === grain)?.label.toLowerCase()} documents`}</span>
           <span>Data source: <strong>{portfolio}/{org}</strong></span>
         </footer>
       </main>
