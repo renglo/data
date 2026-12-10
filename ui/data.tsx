@@ -8,6 +8,7 @@ const GraphExplorer = lazy(() => import("./pages/graph_explorer"));
 const SearchExplorer = lazy(() => import("./pages/search_explorer"));
 const TimeSeriesExplorer = lazy(() => import("./pages/timeseries_explorer"));
 const LlmExplorer = lazy(() => import("./pages/llm_explorer"));
+const SecretsPage = lazy(() => import("./pages/secrets"));
 
 
 interface Portfolio {
@@ -68,6 +69,8 @@ export default function Data({ portfolio, org, tool, section, tree, query, onNav
               <TimeSeriesExplorer portfolio={portfolio} org={org} />
               ) : page === "llm" ? (
               <LlmExplorer portfolio={portfolio} org={org} />
+              ) : page === "secrets" ? (
+              <SecretsPage portfolio={portfolio} org={org} />
               ) : page === "dashboard" ? (
               <ToolDataDashboard />
               ) : null

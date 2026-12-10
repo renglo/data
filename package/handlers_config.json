@@ -2,6 +2,7 @@
   "handlers": {
     "data_onboardings": "data.handlers.data_onboardings.DataOnboardings",
     "initialize_extension": "data.handlers.initialize_extension.InitializeExtension",
-    "batch_handler": "data.handlers.batch_handler.BatchHandler"
+    "batch_handler": "data.handlers.batch_handler.BatchHandler",
+    "secrets": "data.handlers.secrets.Secrets"
   }
 }
