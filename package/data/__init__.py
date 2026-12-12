@@ -20,9 +20,16 @@ def _get_initialize_extension():
     return InitializeExtension
 
 
+def _get_secrets():
+    from data.handlers.secrets import Secrets
+
+    return Secrets
+
+
 HANDLERS = {
     "data_onboardings": _get_data_onboardings,
     "initialize_extension": _get_initialize_extension,
+    "secrets": _get_secrets,
 }
 
 

@@ -5,6 +5,7 @@ import {
   Orbit,
   LineChart,
   Sparkles,
+  KeyRound,
 } from "lucide-react"
 
 import { Input } from "@/components/ui/input"
@@ -96,6 +97,16 @@ export default function ToolDataSheetNav({portfolio,org,tool,section,onNavigate}
                 >
                     <Sparkles className="h-5 w-5" />
                     LLM explorer
+                </button>
+                <button
+                    onClick={() => {
+                        setOpen(false);
+                        onNavigate(`/${portfolio}/${org}/${tool}/secrets`);
+                    }}
+                    className="flex items-center gap-4 px-2.5 text-foreground"
+                >
+                    <KeyRound className="h-5 w-5" />
+                    Secrets
                 </button>
                 
                 <span className="relative hidden">
