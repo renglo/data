@@ -26,10 +26,17 @@ def _get_secrets():
     return Secrets
 
 
+def _get_encryption():
+    from data.handlers.encryption import Encryption
+
+    return Encryption
+
+
 HANDLERS = {
     "data_onboardings": _get_data_onboardings,
     "initialize_extension": _get_initialize_extension,
     "secrets": _get_secrets,
+    "encryption": _get_encryption,
 }
 
 
